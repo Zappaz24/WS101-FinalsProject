@@ -1,0 +1,595 @@
+{
+  "name": "WS101 Library - Unified CRUD Webhook",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "library",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedHttpMethods": [
+            "POST",
+            "GET"
+          ]
+        }
+      },
+      "id": "a1111111-1111-4111-8111-000000000001",
+      "name": "Webhook - Library API",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -420,
+        320
+      ],
+      "webhookId": "ws101-library-crud-v1"
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// WS101 - normalize the incoming webhook body and build a Supabase REST request.\n// Configuration: set n8n environment variables SUPABASE_URL and\n// SUPABASE_SERVICE_ROLE_KEY (or edit the two defaults below).\nconst ALLOWED_TABLES = ['authors', 'books', 'members', 'loans'];\n\nconst incoming = $input.first().json;\nconst body = (incoming && incoming.body && typeof incoming.body === 'object')\n  ? incoming.body\n  : (incoming || {});\n\nconst table  = String(body.table  || '').toLowerCase();\nconst action = String(body.action || 'list').toLowerCase();\nconst id     = body.id;\nconst data   = (body.data && typeof body.data === 'object') ? body.data : {};\nconst filters = (body.filters && typeof body.filters === 'object') ? body.filters : {};\nconst select = body.select || '*';\n\nconst SUPABASE_URL = String($env.SUPABASE_URL || 'https://YOUR_PROJECT.supabase.co').replace(/\\/+$/, '');\nconst SUPABASE_KEY = String(\n  $env.SUPABASE_SERVICE_ROLE_KEY || $env.SUPABASE_ANON_KEY || 'YOUR_SUPABASE_KEY'\n);\n\nif (ALLOWED_TABLES.indexOf(table) === -1) {\n  throw new Error('Unsupported table: ' + table + '. Use ' + ALLOWED_TABLES.join(', '));\n}\n\nconst params = ['select=' + encodeURIComponent(select)];\nObject.keys(filters).forEach(function (key) {\n  const value = filters[key];\n  if (value === undefined || value === null || value === '') return;\n  const raw = String(value);\n  // Allow PostgREST operators such as \"gte.due_on\", otherwise use equality.\n  const finalValue = /^(eq|neq|gt|gte|lt|lte|like|ilike|in|is)\\./.test(raw) ? raw : 'eq.' + raw;\n  params.push(encodeURIComponent(key) + '=' + encodeURIComponent(finalValue));\n});\nconst queryString = params.join('&');\nconst baseUrl = SUPABASE_URL + '/rest/v1/' + table;\n\nlet method = 'GET';\nlet url = baseUrl;\nlet payload = null;\n\nswitch (action) {\n  case 'list':\n    method = 'GET';\n    url = baseUrl + '?' + queryString;\n    break;\n  case 'get':\n    if (!id) throw new Error('id is required for the \"get\" action');\n    method = 'GET';\n    url = baseUrl + '?id=eq.' + encodeURIComponent(id) + '&select=' + encodeURIComponent(select);\n    break;\n  case 'create':\n    method = 'POST';\n    url = baseUrl;\n    payload = data;\n    break;\n  case 'update':\n    if (!id) throw new Error('id is required for the \"update\" action');\n    method = 'PATCH';\n    url = baseUrl + '?id=eq.' + encodeURIComponent(id);\n    payload = data;\n    break;\n  case 'delete':\n    if (!id) throw new Error('id is required for the \"delete\" action');\n    method = 'DELETE';\n    url = baseUrl + '?id=eq.' + encodeURIComponent(id);\n    break;\n  default:\n    throw new Error('Unsupported action: ' + action);\n}\n\nreturn [{\n  json: {\n    table: table,\n    action: action,\n    method: method,\n    url: url,\n    payload: payload,\n    prefer: 'return=representation',\n    apikey: SUPABASE_KEY,\n    authorization: 'Bearer ' + SUPABASE_KEY\n  }\n}];\n"
+      },
+      "id": "a1111111-1111-4111-8111-000000000002",
+      "name": "Prepare Supabase Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -180,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "rule-1",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "create",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "create"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "rule-2",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "list",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "list"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "rule-3",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "get",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "get"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "rule-4",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "update",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "update"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "rule-5",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "delete",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "delete"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1111111-1111-4111-8111-000000000003",
+      "name": "Route by Action",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        60,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "method": "={{ $json.method }}",
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $json.apikey }}"
+            },
+            {
+              "name": "Authorization",
+              "value": "={{ $json.authorization }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Prefer",
+              "value": "={{ $json.prefer }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 10000
+        },
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.payload) }}"
+      },
+      "id": "a1111111-1111-4111-8111-000000000011",
+      "name": "Create Row",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        320,
+        -140
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "={{ $json.method }}",
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $json.apikey }}"
+            },
+            {
+              "name": "Authorization",
+              "value": "={{ $json.authorization }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Prefer",
+              "value": "={{ $json.prefer }}"
+            }
+          ]
+        },
+        "sendBody": false,
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 10000
+        }
+      },
+      "id": "a1111111-1111-4111-8111-000000000011",
+      "name": "List Rows",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        320,
+        60
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "={{ $json.method }}",
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $json.apikey }}"
+            },
+            {
+              "name": "Authorization",
+              "value": "={{ $json.authorization }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Prefer",
+              "value": "={{ $json.prefer }}"
+            }
+          ]
+        },
+        "sendBody": false,
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 10000
+        }
+      },
+      "id": "a1111111-1111-4111-8111-000000000011",
+      "name": "Get Row",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        320,
+        260
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "={{ $json.method }}",
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $json.apikey }}"
+            },
+            {
+              "name": "Authorization",
+              "value": "={{ $json.authorization }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Prefer",
+              "value": "={{ $json.prefer }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 10000
+        },
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.payload) }}"
+      },
+      "id": "a1111111-1111-4111-8111-000000000011",
+      "name": "Update Row",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        320,
+        460
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "={{ $json.method }}",
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $json.apikey }}"
+            },
+            {
+              "name": "Authorization",
+              "value": "={{ $json.authorization }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Prefer",
+              "value": "={{ $json.prefer }}"
+            }
+          ]
+        },
+        "sendBody": false,
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 10000
+        }
+      },
+      "id": "a1111111-1111-4111-8111-000000000011",
+      "name": "Delete Row",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        320,
+        660
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Turn the raw Supabase REST response into one predictable envelope for Next.js.\nconst item = $input.first();\nconst raw = item.json || {};\nconst status = Number(item.statusCode || raw.statusCode || 200);\nconst isError = status >= 400 || Boolean(raw.error) || Boolean(raw.message && !Array.isArray(raw));\n\nlet rows;\nif (Array.isArray(raw)) rows = raw;\nelse if (Array.isArray(raw.data)) rows = raw.data;\nelse if (isError) rows = [];\nelse rows = [raw];\n\nconst message = isError\n  ? (raw.message || raw.hint || raw.error || ('Supabase request failed with status ' + status))\n  : null;\n\nreturn [{\n  json: {\n    ok: !isError,\n    count: rows.length,\n    data: rows,\n    error: message\n  }\n}];\n"
+      },
+      "id": "a1111111-1111-4111-8111-000000000030",
+      "name": "Format Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        580,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "a1111111-1111-4111-8111-000000000031",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        820,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "content": "HOW TO USE\n1. In n8n: Workflows -> Import from File -> choose library-crud-workflow.json.\n2. Set environment variables (n8n Settings -> Environments, or your .env file):\n   SUPABASE_URL=https://YOUR_PROJECT.supabase.co\n   SUPABASE_SERVICE_ROLE_KEY=YOUR_SERVICE_ROLE_KEY\n   (Alternatively edit the two defaults at the top of \"Prepare Supabase Request\".)\n3. Activate the workflow. The webhook URL is:\n   http://<your-n8n-host>/webhook/library\n4. In Next.js set NEXT_PUBLIC_N8N_WEBHOOK_URL to that URL.\n\nFlow: Webhook -> Prepare Request -> Switch (action) -> HTTP Request (Supabase REST)\n      -> Format Response -> Respond to Webhook.\n\nWhy HTTP Request instead of the Supabase node? It keeps the workflow fully portable\n(credential IDs are not embedded in the JSON) and lets one workflow serve 4 tables\nand 5 operations with dynamic table names. Both nodes talk to the same Supabase API.\n",
+        "height": 620,
+        "width": 420,
+        "color": 5
+      },
+      "id": "a1111111-1111-4111-8111-000000000032",
+      "name": "Read me - Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -460,
+        -260
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook - Library API": {
+      "main": [
+        [
+          {
+            "node": "Prepare Supabase Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Supabase Request": {
+      "main": [
+        [
+          {
+            "node": "Route by Action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Action": {
+      "main": [
+        [
+          {
+            "node": "Create Row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "List Rows",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get Row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update Row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Delete Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Row": {
+      "main": [
+        [
+          {
+            "node": "Format Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Rows": {
+      "main": [
+        [
+          {
+            "node": "Format Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Row": {
+      "main": [
+        [
+          {
+            "node": "Format Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Row": {
+      "main": [
+        [
+          {
+            "node": "Format Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete Row": {
+      "main": [
+        [
+          {
+            "node": "Format Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Response": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}
