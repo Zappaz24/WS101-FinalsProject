@@ -38,17 +38,27 @@ Next.js (App Router)  ──HTTP/webhook──▶  n8n workflow  ──Supabase 
 4. In **Project Settings → API**, copy the **Project URL** and the **`service_role` key** (or the `anon` key if you enable appropriate RLS policies).
 
 ### B. n8n
-1. Start n8n (Cloud or self-hosted) and go to **Workflows → Import from File** → select `n8n/library-crud-workflow.json`.
-2. Set two environment variables in n8n (Settings → Environments, or your local `.env` before starting n8n):
+
+**Self-hosted n8n** (env vars work in Code nodes):
+1. Go to **Workflows → Import from File** → select `n8n/library-crud-workflow.json`.
+2. Set two environment variables before starting n8n:
    ```text
    SUPABASE_URL=https://YOUR_PROJECT.supabase.co
    SUPABASE_SERVICE_ROLE_KEY=YOUR_SERVICE_ROLE_KEY
    ```
-   If environment variables are not convenient, edit the two defaults at the top of the **Prepare Supabase Request** Code node.
-3. **Activate** the workflow and copy the webhook URL. It ends with `/webhook/library`.
-4. Click a table row in n8n to see the execution log during the demo.
+3. **Activate** the workflow and copy the `/webhook/library` production URL.
+
+**n8n Cloud** (what this demo uses): Cloud blocks `$env` access inside Code nodes, so generate a configured copy instead:
+```powershell
+$env:SUPABASE_URL = "https://YOUR_PROJECT.supabase.co"
+$env:SUPABASE_SERVICE_ROLE_KEY = "YOUR_SERVICE_ROLE_KEY"
+python n8n/configure_workflow.py
+```
+Import the generated `n8n/library-crud-workflow.configured.json` into n8n Cloud and activate it. That file contains your key and is **git-ignored** — never commit it.
 
 > The workflow uses n8n's **HTTP Request** node against Supabase's public PostgREST API (`/rest/v1/...`). It hits the same database as the Supabase node, but the exported JSON stays portable (no credential IDs are embedded) and one node can serve any table name.
+>
+> Note: the HTTP Request node splits a Supabase JSON array into one item per row, so `Format Response` deliberately reads `$input.all()`. Using `$input.first()` there would silently return only the first row.
 
 ### C. Next.js
 ```powershell

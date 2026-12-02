@@ -3,5 +3,7 @@ node_modules/
 out/
 .env
 .env.local
+# Local, credential-bearing copies of the n8n workflow (never commit)
+n8n/*.configured.json
 *.tsbuildinfo
 .DS_Store

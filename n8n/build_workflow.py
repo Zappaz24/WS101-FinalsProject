@@ -96,21 +96,38 @@ return [{
 '''
 
 FORMAT_JS = r'''
-// Turn the raw Supabase REST response into one predictable envelope for Next.js.
-const item = $input.first();
-const raw = item.json || {};
-const status = Number(item.statusCode || raw.statusCode || 200);
-const isError = status >= 400 || Boolean(raw.error) || Boolean(raw.message && !Array.isArray(raw));
+// Collect ALL items returned by the HTTP Request node. n8n splits a Supabase
+// JSON array into one item per row, so $input.first() would lose every row
+// except the first one.
+const items = $input.all();
+const rawItems = items.map(function (i) { return i.json || {}; });
+const first = rawItems[0] || {};
+const status = Number(items[0] && items[0].statusCode || first.statusCode || 200);
+const isError = status >= 400 || rawItems.some(function (r) {
+  return r && (r.error || (r.message && !Array.isArray(r)));
+});
 
-let rows;
-if (Array.isArray(raw)) rows = raw;
-else if (Array.isArray(raw.data)) rows = raw.data;
-else if (isError) rows = [];
-else rows = [raw];
+let rows = [];
+let message = null;
 
-const message = isError
-  ? (raw.message || raw.hint || raw.error || ('Supabase request failed with status ' + status))
-  : null;
+if (isError) {
+  const candidate = first.error || first;
+  if (typeof candidate === 'string') message = candidate;
+  else if (candidate && typeof candidate === 'object') {
+    message = String(
+      candidate.message || candidate.msg || candidate.hint ||
+      candidate.error || candidate.description || ''
+    );
+  }
+  if (!message) message = 'Supabase request failed with status ' + status;
+  if (message.length > 400) message = message.slice(0, 400);
+} else {
+  rawItems.forEach(function (r) {
+    if (Array.isArray(r)) rows = rows.concat(r);
+    else if (r && Array.isArray(r.data)) rows = rows.concat(r.data);
+    else if (r && typeof r === 'object') rows.push(r);
+  });
+}
 
 return [{
   json: {
