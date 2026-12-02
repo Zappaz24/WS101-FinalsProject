@@ -138,8 +138,8 @@ export default function Home() {
         <div className="brand">
           <div className="brand-mark">W</div>
           <div>
-            <strong>WS101 Library</strong>
-            <span>Web Systems &amp; Technologies 1</span>
+            <strong>Mini Book Study</strong>
+            <span>Library management · WS101</span>
           </div>
         </div>
 
@@ -291,7 +291,7 @@ export default function Home() {
         </section>
 
         <footer className="page-footer">
-          WS101 · Next.js App Router + n8n webhooks + Supabase PostgreSQL · live demonstration
+          Mini Book Study · Next.js App Router + n8n webhooks + Supabase PostgreSQL · live demonstration
         </footer>
       </main>
 

@@ -1,4 +1,4 @@
-# WS101 – Library Management System
+# Mini Book Study – Library Management System (WS101)
 
 Full CRUD demo for **Web Systems and Technologies 1**.
 
